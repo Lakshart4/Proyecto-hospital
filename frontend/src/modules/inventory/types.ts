@@ -4,6 +4,16 @@ export type SupplySubcategory = 'jeringa' | 'sonda' | 'catéter' | 'suero' | 'in
 export type MedicationType = 'genérico' | 'de patente';
 export type ControlClass = 'venta libre' | 'receta simple' | 'receta retenida' | 'controlado' | 'uso hospitalario';
 export type MovementType = 'entrada' | 'salida' | 'ajuste';
+export type MovementSubtype =
+  | 'uso en tratamiento'
+  | 'consumo médico'
+  | 'enfermería'
+  | 'limpieza'
+  | 'caducado'
+  | 'daño/pérdida'
+  | 'transferencia'
+  | 'ajuste'
+  | 'otro';
 
 export interface SupplierReference {
   id: number;
@@ -43,10 +53,20 @@ export interface InventoryMovement {
   quantityAfter: number;
   reason: string;
   userId: number;
-  user?: { id: number; name: string } | null;
+  user?: { id: number; name: string; role?: string } | null;
   product?: Pick<Product, 'id' | 'name' | 'category'> | null;
   deliveryId?: number | null;
   createdAt: string;
+  movementType?: MovementSubtype | null;
+  departmentId?: number | null;
+  department?: { id: number; name: string } | null;
+  patientId?: number | null;
+  patient?: { id: number; internalId: string; firstName: string; lastName: string } | null;
+  treatmentId?: number | null;
+  treatment?: { id: number; patientId: number; type: string; status: string; scheduledAt: string; description: string } | null;
+  observations?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
 }
 
 export interface Paginated<T> {
@@ -84,7 +104,11 @@ export interface MovementFilters {
   productId?: number | '';
   category?: ProductCategory | '';
   type?: MovementType | '';
+  movementType?: MovementSubtype | '';
   userId?: number | '';
+  actorName?: string;
+  actorRole?: string;
+  departmentId?: number | '';
   from?: string;
   to?: string;
   page?: number;
@@ -113,4 +137,9 @@ export interface MovementPayload {
   type: MovementType;
   quantity: number;
   reason: string;
+  movementType?: MovementSubtype;
+  departmentId?: number;
+  patientId?: number;
+  treatmentId?: number;
+  observations?: string;
 }

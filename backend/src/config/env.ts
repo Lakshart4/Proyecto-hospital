@@ -44,6 +44,10 @@ export interface AppConfig {
   smtp: SmtpConfig | null;
   /** Contraseñas demo opcionales para la semilla, por nombre de variable. */
   demoPasswords: Record<string, string>;
+  /** Opt-in explícito para semilla demo en producción; por defecto `false`. */
+  allowDemoPasswordsInProduction: boolean;
+  /** `npm run seed`: sincronizar contraseñas de `DEMO_ACCOUNTS`; por defecto `false`. */
+  syncDemoPasswords: boolean;
 }
 
 export interface LoadedEnv {
@@ -151,6 +155,14 @@ const envSchema = z.object({
     blankToUndefined,
     z.enum(['true', 'false'], { error: 'Debe ser true o false.' }).optional(),
   ),
+  ALLOW_DEMO_PASSWORDS_IN_PRODUCTION: z.preprocess(
+    blankToUndefined,
+    z.enum(['true', 'false'], { error: 'Debe ser true o false.' }).optional(),
+  ),
+  SYNC_DEMO_PASSWORDS: z.preprocess(
+    blankToUndefined,
+    z.enum(['true', 'false'], { error: 'Debe ser true o false.' }).optional(),
+  ),
   NAGER_COUNTRY: z.preprocess(
     blankToUndefined,
     z
@@ -208,6 +220,15 @@ export function loadEnv(env: Record<string, string | undefined>): LoadedEnv {
     demoPasswords[key] = value;
   }
 
+  const nodeEnv = parsed.success ? (parsed.data.NODE_ENV ?? 'development') : 'development';
+  const allowDemoPasswordsInProduction = parsed.success && parsed.data.ALLOW_DEMO_PASSWORDS_IN_PRODUCTION === 'true';
+  if (nodeEnv === 'production' && !allowDemoPasswordsInProduction && Object.keys(demoPasswords).length > 0) {
+    issues.push({
+      variable: 'DEMO_*_PASSWORD',
+      message: 'Credenciales demo bloqueadas en producción salvo ALLOW_DEMO_PASSWORDS_IN_PRODUCTION=true.',
+    });
+  }
+
   if (!parsed.success || issues.length > 0) {
     throw new EnvValidationError(issues);
   }
@@ -246,6 +267,8 @@ export function loadEnv(env: Record<string, string | undefined>): LoadedEnv {
     },
     smtp,
     demoPasswords,
+    allowDemoPasswordsInProduction: data.ALLOW_DEMO_PASSWORDS_IN_PRODUCTION === 'true',
+    syncDemoPasswords: data.SYNC_DEMO_PASSWORDS === 'true',
   };
 
   return { config, warnings };

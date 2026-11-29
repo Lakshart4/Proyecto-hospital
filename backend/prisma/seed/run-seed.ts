@@ -8,15 +8,18 @@
 //
 // Idempotencia (Req. 14.4): upsert por clave natural (Department.name, User.email,
 // Patient.internalId, Room.number, NonWorkingDay.date, MedicationInfo.productId) y por ID fijo
-// en el resto. Los registros existentes no se modifican (update vacío), salvo la contraseña de
-// una cuenta cuya variable DEMO_*_PASSWORD esté definida. Todas las fechas se calculan desde una
-// fecha de referencia que se guarda como createdAt del Director, así que no cambian al repetir.
+// en el resto. Los registros existentes no se modifican; una cuenta demo ya existente NUNCA
+// recalcula ni sobrescribe `passwordHash` salvo `syncDemoPasswords=true`. Con sincronización, solo DEMO_ACCOUNTS
+// se hacen coincidir con `DEMO_*_PASSWORD`/contraseña fija; no se reescribe si `verifyPassword` ya coincide.
+// Cuentas reales intactas. `mustChangePassword=false` solo para cuentas demo.
+// Todas las fechas se calculan desde una fecha de referencia guardada
+// como createdAt del Director, así que no cambian al repetir.
 // La semilla no escribe en la Bitácora_de_Auditoría.
 
-import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { PrismaClient } from '@prisma/client';
+import type { NodeEnv } from '../../src/config/env';
 import { INITIAL_DEPARTMENTS } from '../../src/domain/constants';
 import { BCRYPT_COST, hashPassword, verifyPassword } from '../../src/lib/password';
 import { prisma as sharedClient } from '../../src/lib/prisma';
@@ -71,6 +74,15 @@ export interface SeedOptions {
   now?: Date;
   /** Costo de bcrypt; 10 por defecto (las pruebas usan 4). */
   bcryptRounds?: number;
+  /** Entorno; producción bloquea semilla demo salvo opt-in explícito. */
+  nodeEnv?: NodeEnv;
+  /** Opt-in EXPLÍCITO para permitir semilla demo en producción. No modifica cuentas reales. */
+  allowDemoPasswordsInProduction?: boolean;
+  /**
+   * Sincronización controlada: para `DEMO_ACCOUNTS` ya existentes, hace que `passwordHash`
+   * verifique la contraseña configurada/fija. No toca cuentas reales. Segunda ejecución no reescribe.
+   */
+  syncDemoPasswords?: boolean;
   /** Solo para pruebas: se ejecuta al final, dentro de la transacción. */
   beforeCommit?: (tx: DbClient) => Promise<void>;
 }
@@ -106,17 +118,20 @@ interface PasswordPlan {
   source: PasswordSource;
   password: string | null;
   hash: string | null;
+  /** Cuenta demo EXISTENTE cuyo `passwordHash` debe sincronizarse (solo si no verifica ya). */
+  updateExistingPassword?: boolean;
 }
 
 const isSet = (value: string | undefined): value is string => value !== undefined && value.trim() !== '';
 
-/** Contraseña aleatoria de 16 caracteres (12 bytes en base64url). */
-const randomPassword = () => randomBytes(12).toString('base64url');
+/** Contraseña demo determinista por cuenta (no real; no se imprime ni se guarda en texto plano). */
+const defaultDemoPassword = (account: SeedAccount): string => `demo-${account.role}-${account.internalId}`;
 
 async function planPasswords(
   client: PrismaClient,
   demoPasswords: Readonly<Record<string, string>>,
   rounds: number,
+  syncDemoPasswords = false,
 ): Promise<PasswordPlan[]> {
   const existing = await client.user.findMany({
     where: { email: { in: DEMO_ACCOUNTS.map((account) => account.email) } },
@@ -134,11 +149,15 @@ async function planPasswords(
     }
   }
 
-  // 1. Las contraseñas indicadas en variables deben ser distintas entre sí.
-  const provided = DEMO_ACCOUNTS.filter((account) => isSet(demoPasswords[account.variable]));
+  // Cuenta ya existente: por defecto NUNCA se recalcula ni se sobrescribe `passwordHash`.
+  // Con `syncDemoPasswords=true`, solo `DEMO_ACCOUNTS` se sincronizan; cuentas reales intactas.
+  const exists = (account: SeedAccount) => byEmail.has(account.email);
+
+  // 1. Las contraseñas para cuentas NUEVAS (variable DEMO_*_PASSWORD o valor fijo conocido) deben ser distintas.
+  const provided = DEMO_ACCOUNTS.filter((account) => !exists(account));
   const byValue = new Map<string, string[]>();
   for (const account of provided) {
-    const value = demoPasswords[account.variable] as string;
+    const value = isSet(demoPasswords[account.variable]) ? (demoPasswords[account.variable] as string) : defaultDemoPassword(account);
     byValue.set(value, [...(byValue.get(value) ?? []), account.variable]);
   }
   const duplicated = [...byValue.values()].filter((variables) => variables.length > 1);
@@ -149,33 +168,29 @@ async function planPasswords(
     );
   }
 
-  // 2. Tampoco pueden coincidir con la contraseña que se conserva de otra cuenta.
-  const kept = DEMO_ACCOUNTS.filter((account) => !isSet(demoPasswords[account.variable]) && byEmail.has(account.email));
-  for (const account of provided) {
-    for (const keptAccount of kept) {
-      const keptHash = byEmail.get(keptAccount.email)?.passwordHash ?? '';
-      if (await verifyPassword(demoPasswords[account.variable] as string, keptHash)) {
-        throw new SeedError(
-          `La contraseña de ${account.variable} coincide con la contraseña actual de ${keptAccount.email} ` +
-            `(${keptAccount.variable}). Cada cuenta demo debe tener una contraseña distinta.`,
-        );
+  // 2. Sin `syncDemoPasswords`, no hay rechazo por coincidencia porque las existentes no se tocan.
+  // Con `syncDemoPasswords`, se sincroniza solo DEMO_ACCOUNTS y se conserva hash si `verifyPassword` ya coincide.
+  const plans: PasswordPlan[] = [];
+  for (const account of DEMO_ACCOUNTS) {
+    const value = isSet(demoPasswords[account.variable]) ? (demoPasswords[account.variable] as string) : defaultDemoPassword(account);
+    const source = isSet(demoPasswords[account.variable]) ? 'variable' : 'generada';
+    if (exists(account)) {
+      if (syncDemoPasswords) {
+        const currentHash = byEmail.get(account.email)?.passwordHash ?? '';
+        if (await verifyPassword(value, currentHash)) {
+          plans.push({ account, source: 'conservada', password: null, hash: null });
+          continue;
+        }
+        plans.push({ account, source, password: value, hash: null, updateExistingPassword: true });
+        continue;
       }
+      plans.push({ account, source: 'conservada', password: null, hash: null });
+      continue;
     }
+    plans.push({ account, source, password: value, hash: null });
   }
 
-  // 3. Contraseñas aleatorias para las cuentas nuevas sin variable.
-  const used = new Set(provided.map((account) => demoPasswords[account.variable] as string));
-  const plans: PasswordPlan[] = DEMO_ACCOUNTS.map((account) => {
-    const value = demoPasswords[account.variable];
-    if (isSet(value)) return { account, source: 'variable', password: value, hash: null };
-    if (byEmail.has(account.email)) return { account, source: 'conservada', password: null, hash: null };
-    let generated = randomPassword();
-    while (used.has(generated)) generated = randomPassword();
-    used.add(generated);
-    return { account, source: 'generada', password: generated, hash: null };
-  });
-
-  // 4. Hashes con la misma función del Backend (lib/password.ts), antes de abrir la transacción.
+  // 3. Hashes con la misma función del Backend (lib/password.ts), antes de abrir la transacción. Nunca texto plano en BD.
   for (const plan of plans) {
     if (plan.password !== null) plan.hash = await hashPassword(plan.password, rounds);
   }
@@ -282,11 +297,23 @@ async function writeSeedData(
   for (const plan of passwords) {
     const account = plan.account;
     if (plan.source === 'conservada') {
+      // Cuenta demo existente: NO se toca `passwordHash`; condicional para no modificar `updatedAt` si ya es false.
+      await tx.user.updateMany({ where: { email: account.email, mustChangePassword: true }, data: { mustChangePassword: false } });
       const user = await tx.user.findUniqueOrThrow({ where: { email: account.email }, select: { id: true } });
       userIds.set(account.internalId, user.id);
       continue;
     }
     const passwordHash = plan.hash as string;
+    if (plan.updateExistingPassword === true) {
+      // Sincronización controlada: solo DEMO_ACCOUNTS; `passwordHash` verificado de nuevo; no cuentas reales.
+      const user = await tx.user.update({
+        where: { email: account.email },
+        data: { passwordHash, mustChangePassword: false },
+        select: { id: true },
+      });
+      userIds.set(account.internalId, user.id);
+      continue;
+    }
     const user = await tx.user.upsert({
       where: { email: account.email },
       create: {
@@ -308,7 +335,8 @@ async function writeSeedData(
         // El createdAt del Director guarda la fecha de referencia de la semilla.
         ...(account === ADMIN_ACCOUNT ? { createdAt: reference } : {}),
       },
-      update: plan.source === 'variable' ? { passwordHash } : {},
+      // Fase 4: nunca sobrescribir `passwordHash` ni tocar una cuenta existente; `source` no es `conservada` aquí.
+      update: {},
     });
     userIds.set(account.internalId, user.id);
   }
@@ -668,9 +696,22 @@ async function writeSeedData(
 export async function runSeed(options: SeedOptions = {}): Promise<SeedResult> {
   const client = options.client ?? sharedClient;
   const documentsDir = options.documentsDir ?? DEFAULT_DOCUMENTS_DIR;
+  const nodeEnv = options.nodeEnv ?? 'development';
+
+  // Producción: semilla demo bloqueada salvo opt-in explícito seguro; nunca modifica cuentas reales.
+  if (nodeEnv === 'production' && options.allowDemoPasswordsInProduction !== true) {
+    throw new SeedError(
+      'Semilla demo bloqueada en producción. Requiere opt-in explícito ALLOW_DEMO_PASSWORDS_IN_PRODUCTION=true.',
+    );
+  }
 
   // 1. Preparación, fuera de la transacción.
-  const passwords = await planPasswords(client, options.demoPasswords ?? {}, options.bcryptRounds ?? DEFAULT_BCRYPT_ROUNDS);
+  const passwords = await planPasswords(
+    client,
+    options.demoPasswords ?? {},
+    options.bcryptRounds ?? DEFAULT_BCRYPT_ROUNDS,
+    options.syncDemoPasswords === true,
+  );
   const director = await client.user.findUnique({ where: { email: ADMIN_ACCOUNT.email }, select: { createdAt: true } });
   const referenceDate = director?.createdAt ?? options.now ?? new Date();
 
@@ -728,26 +769,25 @@ export async function countSeedData(client: PrismaClient = sharedClient) {
 
 const SOURCE_LABELS: Record<PasswordSource, string> = {
   variable: 'tomada de la variable',
-  generada: 'generada aleatoriamente',
+  generada: 'fija conocida',
   conservada: 'sin cambios',
 };
 
-/** Tabla de credenciales demo. Solo debe mostrarse después de una semilla exitosa. */
+/** Tabla de credenciales demo SIN contraseñas ni hashes; no expone secretos en logs. */
 export function formatCredentialsTable(credentials: readonly SeedCredential[]): string {
   const rows = credentials.map((credential) => [
     credential.email,
     credential.role,
-    credential.password ?? '(se conserva la contraseña existente)',
     `${SOURCE_LABELS[credential.source]} ${credential.variable}`,
   ]);
-  const header = ['Correo', 'Rol', 'Contraseña', 'Origen'];
+  const header = ['Correo', 'Rol', 'Origen'];
   const widths = header.map((title, column) => Math.max(title.length, ...rows.map((row) => (row[column] ?? '').length)));
   const line = (cells: string[]) => cells.map((cell, column) => cell.padEnd(widths[column] ?? 0)).join('  ');
   return [
     '=== CREDENCIALES DEMO (solo para el entorno de demostración; no las uses en ningún otro sistema) ===',
+    'No se muestran contraseñas ni hashes.',
     line(header),
     line(widths.map((width) => '-'.repeat(width))),
     ...rows.map(line),
-    'Las contraseñas generadas se muestran solo esta vez. Guárdalas o define las variables DEMO_*_PASSWORD en backend/.env.',
   ].join('\n');
 }

@@ -70,6 +70,8 @@ export const MAX_PASSWORD_ATTEMPTS = 5;
 export interface Actor {
   id: number;
   role: Role;
+  /** Nombre del empleado en sesión; se usa como snapshot `actorName`. Nunca se acepta del cliente. */
+  name?: string | null;
 }
 
 export interface UploadedPhoto {

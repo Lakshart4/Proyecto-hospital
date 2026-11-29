@@ -23,7 +23,7 @@ const TONE_CLASSES: Record<StatCardTone, { icon: string; bar: string }> = {
 export function StatCard({ label, value, icon: Icon, tone = 'primary' }: StatCardProps) {
   const classes = TONE_CLASSES[tone];
   return (
-    <article className="relative flex items-center gap-4 overflow-hidden rounded-2xl border border-border bg-page p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <article className="medical-card relative flex items-center gap-4 overflow-hidden rounded-2xl border border-border bg-page p-5 shadow-sm hover:-translate-y-0.5">
       <span className={`absolute inset-y-0 left-0 w-1 ${classes.bar}`} aria-hidden="true" />
       <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${classes.icon}`}>
         <Icon aria-hidden="true" className="h-6 w-6" strokeWidth={1.8} />

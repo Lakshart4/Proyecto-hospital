@@ -17,7 +17,7 @@ import {
   type AssignmentLike,
   type OccupancyState,
 } from '../domain/rooms';
-import type { PatientStatus, ReleaseReason } from '../domain/constants';
+import type { PatientStatus, ReleaseReason, RoomKind } from '../domain/constants';
 import { dayRange, localDateOf } from '../domain/time';
 import { ConflictError, NotFoundError, ValidationError } from '../lib/errors';
 import { writeAudit } from '../repositories/audit.repository';
@@ -67,6 +67,7 @@ const toRoomLike = (row: Awaited<ReturnType<typeof listRooms>>[number]) => ({
   id: row.id,
   departmentId: row.departmentId,
   capacity: row.capacity,
+  kind: row.kind as RoomKind,
 });
 
 export function createRoomsService(options: RoomsServiceOptions) {
@@ -85,6 +86,7 @@ export function createRoomsService(options: RoomsServiceOptions) {
     departmentId: room.departmentId,
     department: room.department,
     capacity: room.capacity,
+    kind: room.kind,
     activeCount: activeCountOf(room.id, assignments),
     availability: roomAvailability(activeCountOf(room.id, assignments), room.capacity),
     patients: room.assignments.map((a) => ({
@@ -122,6 +124,7 @@ export function createRoomsService(options: RoomsServiceOptions) {
       });
       const filtered = applyFilters(rows, [
         equals((r) => r.departmentId, query.departmentId),
+        equals((r) => r.kind, query.kind),
         equals((r) => r.availability, query.availability),
       ]);
       return { data: filtered };
@@ -133,6 +136,7 @@ export function createRoomsService(options: RoomsServiceOptions) {
       const departmentName = new Map(departments.map((d) => [d.id, d.name]));
       return {
         total: counters.total,
+        byKind: counters.byKind,
         byDepartment: counters.byDepartment.map((d) => ({
           ...d,
           departmentName: departmentName.get(d.departmentId) ?? '',
@@ -145,7 +149,12 @@ export function createRoomsService(options: RoomsServiceOptions) {
     },
 
     async create(body: RoomBody) {
-      const created = await createRoom(db, body);
+      const created = await createRoom(db, {
+        number: body.number,
+        departmentId: body.departmentId,
+        capacity: body.capacity,
+        kind: body.kind ?? 'habitacion',
+      });
       return roomDetails(created.id);
     },
 

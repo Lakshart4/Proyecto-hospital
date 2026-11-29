@@ -1,6 +1,6 @@
 // Acceso a datos de Habitaciones, Asignaciones e Historial_de_Ocupación (Req. 9, 27).
 
-import type { ReleaseReason } from '../domain/constants';
+import type { ReleaseReason, RoomKind } from '../domain/constants';
 import type { Database } from './database';
 import { runWithDbErrors } from './db-errors';
 import type { DbClient } from './transaction';
@@ -13,6 +13,7 @@ export const ROOM_SELECT = {
   departmentId: true,
   department: { select: { id: true, name: true } },
   capacity: true,
+  kind: true,
   assignments: {
     where: { endedAt: null },
     orderBy: { startedAt: 'asc' },
@@ -60,6 +61,7 @@ export interface RoomWriteData {
   number: number;
   departmentId: number;
   capacity: number;
+  kind?: RoomKind;
 }
 
 export async function createRoom(tx: DbClient, data: RoomWriteData) {

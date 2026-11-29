@@ -186,6 +186,8 @@ export function createSuppliersService(options: SuppliersServiceOptions) {
             reason: `Recepción de entrega #${id}`,
             userId: actor.id,
             deliveryId: id,
+            actorName: actor.name ?? null,
+            actorRole: actor.role,
           });
           await writeAudit(tx, {
             userId: actor.id,

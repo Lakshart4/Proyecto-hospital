@@ -7,6 +7,17 @@ export const SUPPLY_SUBCATEGORIES = ['jeringa', 'sonda', 'catéter', 'suero', 'i
 export const MEDICATION_TYPES = ['genérico', 'de patente'] as const;
 export const CONTROL_CLASSES = ['venta libre', 'receta simple', 'receta retenida', 'controlado', 'uso hospitalario'] as const;
 export const MOVEMENT_TYPES = ['entrada', 'salida', 'ajuste'] as const;
+export const MOVEMENT_SUBTYPES = [
+  'uso en tratamiento',
+  'consumo médico',
+  'enfermería',
+  'limpieza',
+  'caducado',
+  'daño/pérdida',
+  'transferencia',
+  'ajuste',
+  'otro',
+] as const;
 
 const integerString = (minimum: number, maximum: number, label = 'La cantidad') =>
   z.string().refine(
@@ -18,6 +29,11 @@ const integerString = (minimum: number, maximum: number, label = 'La cantidad') 
   );
 
 const optionalMedicationText = z.string().max(100, { error: 'Debe tener como máximo 100 caracteres.' });
+
+const optionalIntegerString = z.string().refine(
+  (value) => value.trim() === '' || (/^\d+$/.test(value.trim()) && Number(value.trim()) >= 1 && Number(value.trim()) <= 2147483647),
+  { error: 'Debe ser un entero válido o dejar vacío.' },
+);
 
 export const productFormSchema = z
   .object({
@@ -67,9 +83,19 @@ export const movementFormSchema = z.object({
   type: z.enum(MOVEMENT_TYPES, { error: 'Selecciona un tipo de movimiento válido.' }),
   quantity: integerString(0, 999999),
   reason: requiredText(200),
+  movementType: z.union([z.enum(MOVEMENT_SUBTYPES, { error: 'Selecciona un subtipo válido.' }), z.literal('')]).optional(),
+  departmentId: optionalIntegerString.optional(),
+  patientId: optionalIntegerString.optional(),
+  treatmentId: optionalIntegerString.optional(),
+  observations: z.string().max(500, { error: 'Debe tener como máximo 500 caracteres.' }).optional(),
 }).superRefine((values, context) => {
   if (values.type !== 'ajuste' && Number(values.quantity.trim()) < 1) {
     context.addIssue({ code: 'custom', path: ['quantity'], message: 'La cantidad debe ser un número entero entre 1 y 999,999.' });
+  }
+  if (values.type === 'salida') {
+    if (!values.movementType) {
+      context.addIssue({ code: 'custom', path: ['movementType'], message: 'El subtipo es obligatorio para las salidas.' });
+    }
   }
 });
 

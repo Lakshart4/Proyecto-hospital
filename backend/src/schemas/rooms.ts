@@ -1,7 +1,7 @@
 // Esquemas zod de Habitaciones, Asignaciones, liberaciones e Historial_de_Ocupación (Req. 9, 27).
 
 import { z } from 'zod';
-import { RELEASE_REASONS, ROOM_AVAILABILITY } from '../domain/constants';
+import { RELEASE_REASONS, ROOM_AVAILABILITY, ROOM_KINDS } from '../domain/constants';
 import {
   intInRange,
   optionalQueryIntInRange,
@@ -13,13 +13,20 @@ const MAX_ID = 2_147_483_647;
 
 export const ROOM_NUMBER_MESSAGE = 'El número de habitación debe ser un entero entre 1 y 9999.';
 export const ROOM_CAPACITY_MESSAGE = 'La capacidad debe ser un entero entre 1 y 10.';
+export const ROOM_KIND_MESSAGE = 'El tipo de espacio debe ser "habitacion" o "quirofano".';
 export const RELEASE_REASON_MESSAGE = 'El motivo debe ser "alta" o "fallecimiento".';
+
+const optionalRoomKind = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.enum(ROOM_KINDS, { error: ROOM_KIND_MESSAGE }).optional(),
+);
 
 export const roomIdParamSchema = z.object({ id: queryIntInRange(1, MAX_ID) });
 
 export const roomListQuerySchema = z
   .object({
     departmentId: optionalQueryIntInRange(1, MAX_ID),
+    kind: optionalRoomKind,
     availability: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.enum(ROOM_AVAILABILITY, { error: 'La disponibilidad debe ser "disponible" u "ocupada".' }).optional(),
@@ -33,6 +40,8 @@ export const roomBodySchema = z.object({
   number: intInRange(1, 9999, { invalid: ROOM_NUMBER_MESSAGE }),
   departmentId: intInRange(1, MAX_ID),
   capacity: intInRange(1, 10, { invalid: ROOM_CAPACITY_MESSAGE }),
+  /** Opcional para conservar el tipo actual al editar; al crear se usa "habitacion". */
+  kind: optionalRoomKind,
 });
 
 export type RoomBody = z.infer<typeof roomBodySchema>;

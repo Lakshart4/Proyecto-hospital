@@ -3,7 +3,14 @@ import type { Patient, PatientStatus, TreatmentStatus, TreatmentType } from './t
 export const PATIENT_STATUS_LABELS: Record<PatientStatus, string> = {
   activo: 'Activo',
   'dado de alta': 'Dado de alta',
-  fallecido: 'Fallecido',
+  fallecido: 'Baja',
+};
+
+/** Etiquetas de la ficha del paciente: distinguen la baja administrativa de la baja por defunción. */
+export const PATIENT_STATUS_DETAIL_LABELS: Record<PatientStatus, string> = {
+  activo: 'Activo',
+  'dado de alta': 'Baja administrativa',
+  fallecido: 'Baja por defunción',
 };
 
 export const TREATMENT_TYPE_LABELS: Record<TreatmentType, string> = {

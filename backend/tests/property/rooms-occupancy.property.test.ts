@@ -93,6 +93,10 @@ function expectedCounters(rooms: RoomLike[], assignments: AssignmentLike[]) {
   const departments = [...new Set(rooms.map((r) => r.departmentId))].sort((a, b) => a - b);
   return {
     total: count(rooms),
+    byKind: {
+      habitacion: count(rooms.filter((r) => (r.kind ?? 'habitacion') === 'habitacion')),
+      quirofano: count(rooms.filter((r) => r.kind === 'quirofano')),
+    },
     byDepartment: departments.map((departmentId) => ({ departmentId, ...count(rooms.filter((r) => r.departmentId === departmentId)) })),
   };
 }

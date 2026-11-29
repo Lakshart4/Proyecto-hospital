@@ -41,6 +41,16 @@ export const MOVEMENT_SELECT = {
   deliveryId: true,
   createdAt: true,
   product: { select: { id: true, name: true, category: true } },
+  movementType: true,
+  departmentId: true,
+  department: { select: { id: true, name: true } },
+  patientId: true,
+  patient: { select: { id: true, internalId: true, firstName: true, lastName: true } },
+  treatmentId: true,
+  treatment: { select: { id: true, patientId: true, type: true, status: true, scheduledAt: true, description: true } },
+  observations: true,
+  actorName: true,
+  actorRole: true,
 } as const;
 
 export async function listProducts(db: Client) {
@@ -96,7 +106,10 @@ export async function updateProduct(
     } else {
       await tx.medicationInfo.deleteMany({ where: { productId: id } });
     }
-    return tx.product.update({ where: { id }, data, select: PRODUCT_SELECT });
+    // La cantidad no se actualiza aquí: se ajusta atómicamente en el servicio con movimiento asociado.
+    const { quantity, ...rest } = data;
+    void quantity;
+    return tx.product.update({ where: { id }, data: rest, select: PRODUCT_SELECT });
   });
 }
 
@@ -110,21 +123,28 @@ export async function deleteProduct(tx: DbClient, id: number): Promise<void> {
   await runWithDbErrors({ operation: 'delete' }, () => tx.product.delete({ where: { id } }));
 }
 
-export async function createMovement(
-  tx: DbClient,
-  data: {
-    productId: number;
-    type: string;
-    quantityBefore: number;
-    quantityAfter: number;
-    reason: string;
-    userId: number;
-    deliveryId?: number | null;
-  },
-) {
+export interface MovementWriteData {
+  productId: number;
+  type: string;
+  quantityBefore: number;
+  quantityAfter: number;
+  reason: string;
+  userId: number;
+  deliveryId?: number | null;
+  movementType?: string | null;
+  departmentId?: number | null;
+  patientId?: number | null;
+  treatmentId?: number | null;
+  observations?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+}
+
+export async function createMovement(tx: DbClient, data: MovementWriteData) {
   // Un fallo al insertar el Movimiento debe propagarse como error interno para que
   // Prisma revierta también la cantidad (Req. 25.7). No se traduce como una
   // referencia inválida del Producto: Producto y Usuario ya fueron verificados.
+  // Las referencias opcionales (departamento/paciente/tratamiento) ya se validaron.
   return tx.inventoryMovement.create({ data, select: MOVEMENT_SELECT });
 }
 

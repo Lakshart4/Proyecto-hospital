@@ -16,6 +16,7 @@ import {
 import { Link } from 'react-router-dom';
 import { canAccessPath } from '../../../app/navigation';
 import { Button } from '../../../shared/components/Button';
+import { MedicalVisual } from '../../../shared/components/MedicalVisual';
 import { ErrorBanner } from '../../../shared/components/ErrorBanner';
 import { ProgressBar } from '../../../shared/components/ProgressBar';
 import { Spinner } from '../../../shared/components/Spinner';
@@ -90,7 +91,7 @@ export function DashboardPage() {
               <Link
                 key={action.to}
                 to={action.to}
-                className="group flex min-h-11 items-center gap-3 rounded-xl border border-border bg-page p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="medical-card group flex min-h-11 items-center gap-3 rounded-xl border border-border bg-page p-4 shadow-sm hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-active text-accent transition-colors group-hover:bg-accent group-hover:text-white">
                   <action.icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.8} />
@@ -119,6 +120,27 @@ export function DashboardPage() {
         <>
           {dashboardQuery.loading && <p role="status" className="text-sm text-muted">Actualizando información del panel…</p>}
 
+          <section aria-labelledby="medical-pulse-title" className="flex flex-col gap-3">
+            <h2 id="medical-pulse-title" className="text-lg font-semibold text-heading">Pulso visual médico</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <article className="medical-card rounded-2xl border border-border bg-page p-4">
+                <MedicalVisual kind="dashboard" label="Panel médico con indicadores y pulso" className="mx-auto mb-3 max-w-[220px]" />
+                <h3 className="text-sm font-semibold text-heading">Panel</h3>
+                <p className="mt-1 text-xs text-muted">Indicadores reales del hospital, sin datos adicionales inventados.</p>
+              </article>
+              <article className="medical-card rounded-2xl border border-border bg-page p-4">
+                <MedicalVisual kind="cardiology" label="Cardiología: corazón anatómico holográfico con latido y señal ECG" className="mx-auto mb-3 max-w-[220px]" />
+                <h3 className="text-sm font-semibold text-heading">Cardiología</h3>
+                <p className="mt-1 text-xs text-muted">Corazón anatómico holográfico con latido y ECG.</p>
+              </article>
+              <article className="medical-card rounded-2xl border border-border bg-page p-4">
+                <MedicalVisual kind="emergency" label="Urgencias: pulso, indicadores de prioridad y monitorización" className="mx-auto mb-3 max-w-[220px]" />
+                <h3 className="text-sm font-semibold text-heading">Urgencias</h3>
+                <p className="mt-1 text-xs text-muted">Pulso, prioridad y monitorización.</p>
+              </article>
+            </div>
+          </section>
+
           <section aria-labelledby="dashboard-stats-title" className="flex flex-col gap-3">
             <h2 id="dashboard-stats-title" className="text-lg font-semibold text-heading">Estadísticas generales</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -134,19 +156,19 @@ export function DashboardPage() {
           <section aria-labelledby="dashboard-indicators-title" className="flex flex-col gap-3">
             <h2 id="dashboard-indicators-title" className="text-lg font-semibold text-heading">Indicadores adicionales</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <article className="rounded-xl border border-border bg-page p-4 shadow-sm">
+              <article className="medical-card rounded-xl border border-border bg-page p-4 shadow-sm">
                 <p className="text-sm text-muted">Pacientes dados de alta</p>
                 <p className="mt-1 text-2xl font-bold tracking-tight text-ink">{dashboard.indicators.dischargedPatients}</p>
               </article>
-              <article className="rounded-xl border border-border bg-page p-4 shadow-sm">
-                <p className="text-sm text-muted">Pacientes fallecidos</p>
+              <article className="medical-card rounded-xl border border-border bg-page p-4 shadow-sm">
+                <p className="text-sm text-muted">Bajas por defunción</p>
                 <p className="mt-1 text-2xl font-bold tracking-tight text-ink">{dashboard.indicators.deceasedPatients}</p>
               </article>
-              <article className="rounded-xl border border-border bg-page p-4 shadow-sm">
+              <article className="medical-card rounded-xl border border-border bg-page p-4 shadow-sm">
                 <p className="text-sm text-muted">Equipos fuera de servicio</p>
                 <p className="mt-1 text-2xl font-bold tracking-tight text-status-danger-fg">{dashboard.indicators.outOfServiceEquipment}</p>
               </article>
-              <article className="rounded-xl border border-border bg-page p-4 shadow-sm">
+              <article className="medical-card rounded-xl border border-border bg-page p-4 shadow-sm">
                 <p className="text-sm text-muted">Productos agotados</p>
                 <p className="mt-1 text-2xl font-bold tracking-tight text-status-danger-fg">{dashboard.indicators.outOfStockProducts}</p>
               </article>
@@ -154,7 +176,7 @@ export function DashboardPage() {
           </section>
 
           <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-            <section aria-labelledby="occupancy-title" className="rounded-xl border border-border bg-page p-5 shadow-sm">
+            <section aria-labelledby="occupancy-title" className="medical-card rounded-xl border border-border bg-page p-5 shadow-sm">
               <h2 id="occupancy-title" className="text-lg font-semibold text-heading">Ocupación por departamento</h2>
               <p className="mt-1 text-sm text-muted">Habitaciones ocupadas y porcentaje sobre el total.</p>
               {dashboard.byDepartment.length === 0 ? (
@@ -171,7 +193,7 @@ export function DashboardPage() {
               )}
             </section>
 
-            <section aria-labelledby="upcoming-title" className="rounded-xl border border-border bg-page p-5 shadow-sm">
+            <section aria-labelledby="upcoming-title" className="medical-card rounded-xl border border-border bg-page p-5 shadow-sm">
               <div className="flex items-center gap-2">
                 <CalendarDays aria-hidden="true" className="h-5 w-5 text-primary" />
                 <h2 id="upcoming-title" className="text-lg font-semibold text-heading">Próximos 7 días</h2>

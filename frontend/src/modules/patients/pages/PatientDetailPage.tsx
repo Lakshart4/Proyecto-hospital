@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
@@ -13,13 +13,14 @@ import { toApiError } from '../../../shared/lib/apiClient';
 import { formatDate, formatDateTime } from '../../../shared/lib/formatters';
 import { deletePatient, getPatient, listPatientDepartments, listResponsibleStaff, updatePatient } from '../api';
 import { PatientStatusDialog, ReadmissionDialog } from '../components/PatientActionDialogs';
+import { DeathRecord } from '../components/DeathRecord';
 import { PatientForm } from '../components/PatientForm';
 import { PatientMovementsPanel } from '../components/PatientMovementsPanel';
 import { PatientObservationsPanel } from '../components/PatientObservationsPanel';
 import { PatientTreatmentsPanel } from '../components/PatientTreatmentsPanel';
-import { PATIENT_STATUS_LABELS, patientFullName, toDateInput } from '../utils';
+import { PATIENT_STATUS_DETAIL_LABELS, patientFullName, toDateInput } from '../utils';
 
-type DetailTab = 'general' | 'observations' | 'history' | 'treatments';
+type DetailTab = 'general' | 'observations' | 'history' | 'treatments' | 'death';
 type PatientAction = 'alta' | 'fallecimiento' | 'readmission' | null;
 
 const DETAIL_TABS: readonly TabItem<DetailTab>[] = [
@@ -28,6 +29,8 @@ const DETAIL_TABS: readonly TabItem<DetailTab>[] = [
   { id: 'history', label: 'Historial' },
   { id: 'treatments', label: 'Tratamientos y cirugías' },
 ];
+
+const DEATH_TAB: TabItem<DetailTab> = { id: 'death', label: 'Acta de defunción' };
 
 export function PatientDetailPage() {
   const { id } = useParams();
@@ -53,6 +56,12 @@ export function PatientDetailPage() {
   const doctorsQuery = useApi((signal) => listResponsibleStaff('DOCTOR', signal), [], { enabled: isAdmin });
   const nursesQuery = useApi((signal) => listResponsibleStaff('NURSE', signal), [], { enabled: isAdmin });
   const patient = patientQuery.data;
+  const isDeceased = patient?.status === 'fallecido';
+  const detailTabs = isDeceased ? [...DETAIL_TABS, DEATH_TAB] : DETAIL_TABS;
+
+  useEffect(() => {
+    if (activeTab === 'death' && !isDeceased) setActiveTab('general');
+  }, [activeTab, isDeceased]);
 
   const refreshPatient = () => {
     setRevision((current) => current + 1);
@@ -104,7 +113,7 @@ export function PatientDetailPage() {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-xl font-semibold text-heading">{patientFullName(patient)}</h2>
-                <StatusBadge value={PATIENT_STATUS_LABELS[patient.status]} tone={patient.status === 'activo' ? 'success' : patient.status === 'fallecido' ? 'danger' : 'info'} />
+                <StatusBadge value={PATIENT_STATUS_DETAIL_LABELS[patient.status]} tone={patient.status === 'activo' ? 'success' : patient.status === 'fallecido' ? 'danger' : 'info'} />
               </div>
               <p className="mt-2 text-sm text-ink">{patient.department.name} · Ingreso: {formatDate(patient.admissionDate)}</p>
               <p className="mt-1 text-sm text-muted">Médico: {patient.doctor.name} · Enfermero: {patient.nurse.name}</p>
@@ -123,7 +132,7 @@ export function PatientDetailPage() {
             )}
           </header>
 
-          <Tabs tabs={DETAIL_TABS} active={activeTab} onChange={setActiveTab} label="Secciones del paciente" />
+          <Tabs tabs={detailTabs} active={activeTab} onChange={setActiveTab} label="Secciones del paciente" />
 
           {activeTab === 'general' && (
             <section className="rounded-lg border border-border bg-page p-4 sm:p-6" aria-labelledby="general-data-title">
@@ -170,7 +179,7 @@ export function PatientDetailPage() {
                   <div><dt className="text-xs font-medium uppercase text-muted">Teléfono</dt><dd className="mt-1 text-sm text-ink">{patient.phone || 'No registrado'}</dd></div>
                   <div><dt className="text-xs font-medium uppercase text-muted">Fecha de ingreso</dt><dd className="mt-1 text-sm text-ink">{formatDate(patient.admissionDate)}</dd></div>
                   <div><dt className="text-xs font-medium uppercase text-muted">Departamento</dt><dd className="mt-1 text-sm text-ink">{patient.department.name}</dd></div>
-                  <div><dt className="text-xs font-medium uppercase text-muted">Estado</dt><dd className="mt-1 text-sm text-ink">{PATIENT_STATUS_LABELS[patient.status]}</dd></div>
+                  <div><dt className="text-xs font-medium uppercase text-muted">Estado</dt><dd className="mt-1 text-sm text-ink">{PATIENT_STATUS_DETAIL_LABELS[patient.status]}</dd></div>
                   <div><dt className="text-xs font-medium uppercase text-muted">Médico responsable</dt><dd className="mt-1 text-sm text-ink">{patient.doctor.name}</dd></div>
                   <div><dt className="text-xs font-medium uppercase text-muted">Enfermero responsable</dt><dd className="mt-1 text-sm text-ink">{patient.nurse.name}</dd></div>
                   {patient.deceasedAt && <div className="md:col-span-2"><dt className="text-xs font-medium uppercase text-muted">Fecha y hora de fallecimiento</dt><dd className="mt-1 text-sm text-ink">{formatDateTime(patient.deceasedAt)}</dd></div>}
@@ -183,6 +192,7 @@ export function PatientDetailPage() {
           {activeTab === 'observations' && <PatientObservationsPanel patient={patient} onChanged={refreshPatient} />}
           {activeTab === 'history' && <PatientMovementsPanel patientId={patient.id} revision={revision} />}
           {activeTab === 'treatments' && <PatientTreatmentsPanel patient={patient} revision={revision} onChanged={refreshPatient} />}
+          {activeTab === 'death' && isDeceased && <DeathRecord patient={patient} />}
 
           {(action === 'alta' || action === 'fallecimiento') && (
             <PatientStatusDialog key={action} patient={patient} action={action} onClose={() => setAction(null)} onSaved={savedAction} />

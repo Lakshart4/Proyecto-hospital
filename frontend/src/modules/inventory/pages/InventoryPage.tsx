@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../../../shared/components/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '../../../shared/components/DataTable';
 import { ErrorBanner } from '../../../shared/components/ErrorBanner';
 import { INPUT_CLASSES } from '../../../shared/components/FormField';
+import { MedicalVisual } from '../../../shared/components/MedicalVisual';
 import { Modal } from '../../../shared/components/Modal';
 import { SearchBox } from '../../../shared/components/SearchBox';
 import { Spinner } from '../../../shared/components/Spinner';
@@ -108,6 +109,9 @@ export function InventoryPage() {
           <h1 className="text-2xl font-bold text-heading">Inventario médico</h1>
           <p className="mt-1 text-sm text-muted">Gestiona insumos médicos y medicamentos, sus existencias y movimientos.</p>
         </div>
+        <div className="hidden h-20 w-28 shrink-0 sm:block" aria-hidden="true">
+          <MedicalVisual kind="inventory" label="Inventario: insumos, medicamentos y movimientos" />
+        </div>
         {activeTab === 'productos' && <Button onClick={() => setFormState({ mode: 'create' })}>Nuevo producto</Button>}
       </div>
       <div role="note" className="rounded-md border border-status-purple-fg/30 bg-status-purple-bg px-4 py-3 text-sm text-status-purple-fg">
@@ -122,7 +126,7 @@ export function InventoryPage() {
 
       {activeTab === 'movimientos' ? <MovementHistory /> : (
         <>
-          <section aria-label="Filtros de productos" className="flex flex-col gap-3">
+          <section aria-label="Filtros de productos" className="medical-card flex flex-col gap-3 rounded-xl border border-border bg-page p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SearchBox value={search} onChange={(value) => { setSearch(value); resetPage(); }} placeholder="Buscar producto…" label="Buscar en inventario médico" />
               <Button variant="secondary" onClick={clearFilters}>Limpiar filtros</Button>

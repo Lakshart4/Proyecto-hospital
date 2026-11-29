@@ -24,12 +24,11 @@ import {
   listMovements,
   listProductMovements,
   listProducts,
-  setProductQuantity,
   updateProduct,
   type MedicationWriteData,
   type ProductWriteData,
 } from '../repositories/inventory.repository';
-import { withTransaction } from '../repositories/transaction';
+import { withTransaction, type DbClient } from '../repositories/transaction';
 import type {
   MedicationInfoBody,
   MovementBody,
@@ -157,6 +156,39 @@ export function createInventoryService(options: InventoryServiceOptions) {
     ]);
   };
 
+  /** Valida referencias opcionales sin inventar datos ni exponer expedientes. */
+  async function assertMovementReferences(tx: DbClient, body: MovementBody) {
+    if (body.departmentId !== undefined && body.departmentId !== null) {
+      const department = await tx.department.findUnique({ where: { id: body.departmentId } });
+      if (department === null) {
+        throw new ValidationError('Los datos enviados no son válidos.', [
+          { field: 'departmentId', message: 'El departamento indicado no existe.' },
+        ]);
+      }
+    }
+    if (body.patientId !== undefined && body.patientId !== null) {
+      const patient = await tx.patient.findUnique({ where: { id: body.patientId } });
+      if (patient === null) {
+        throw new ValidationError('Los datos enviados no son válidos.', [
+          { field: 'patientId', message: 'El paciente indicado no existe.' },
+        ]);
+      }
+    }
+    if (body.treatmentId !== undefined && body.treatmentId !== null) {
+      const treatment = await tx.treatment.findUnique({ where: { id: body.treatmentId } });
+      if (treatment === null) {
+        throw new ValidationError('Los datos enviados no son válidos.', [
+          { field: 'treatmentId', message: 'El tratamiento indicado no existe.' },
+        ]);
+      }
+      if (body.patientId !== undefined && body.patientId !== null && treatment.patientId !== body.patientId) {
+        throw new ValidationError('Los datos enviados no son válidos.', [
+          { field: 'treatmentId', message: 'El tratamiento no pertenece al paciente indicado.' },
+        ]);
+      }
+    }
+  }
+
   return {
     async list(actor: Actor, query: ProductListQuery) {
       const pagination = parsePagination(query as Record<string, unknown>);
@@ -185,6 +217,8 @@ export function createInventoryService(options: InventoryServiceOptions) {
               quantityAfter: data.quantity,
               reason: 'Cantidad inicial',
               userId: actor.id,
+              actorName: actor.name ?? null,
+              actorRole: actor.role,
             });
             await writeAudit(tx, {
               userId: actor.id,
@@ -201,29 +235,47 @@ export function createInventoryService(options: InventoryServiceOptions) {
     },
 
     async update(actor: Actor, id: number, body: ProductBody) {
-      const existing = await requireProduct(id);
       const { data, medication } = validateProduct(body);
       return withTransaction(
         async (tx) => {
-          const product = await updateProduct(tx, id, data, medication);
-          if (data.quantity !== existing.quantity) {
+          const existing = await findProductById(tx, id);
+          if (existing === null || !allowedCategories.includes(existing.category)) {
+            throw new NotFoundError(INVENTORY_MESSAGES.notFound);
+          }
+
+          await updateProduct(tx, id, data, medication);
+
+          const before = existing.quantity;
+          const after = data.quantity;
+          if (after !== before) {
+            // Actualización condicional anti-carrera + movimiento en la misma transacción; sin ajuste sin trazabilidad.
+            const updated = await tx.product.updateMany({
+              where: { id, quantity: before },
+              data: { quantity: after },
+            });
+            if (updated.count !== 1) throw new ConflictError(INVENTORY_MESSAGES.insufficient);
             await createMovement(tx, {
               productId: id,
               type: 'ajuste',
-              quantityBefore: existing.quantity,
-              quantityAfter: data.quantity,
+              quantityBefore: before,
+              quantityAfter: after,
               reason: 'Ajuste por edición',
               userId: actor.id,
+              movementType: 'ajuste',
+              actorName: actor.name ?? null,
+              actorRole: actor.role,
             });
             await writeAudit(tx, {
               userId: actor.id,
               action: 'INVENTORY_MOVEMENT',
               entityType: 'Product',
               entityId: id,
-              details: { type: 'ajuste', quantityBefore: existing.quantity, quantityAfter: data.quantity },
+              details: { type: 'ajuste', quantityBefore: before, quantityAfter: after },
             });
           }
-          return decorate(product);
+
+          const product = await findProductById(tx, id);
+          return decorate(product!);
         },
         { client: db },
       );
@@ -235,13 +287,29 @@ export function createInventoryService(options: InventoryServiceOptions) {
     },
 
     async move(actor: Actor, id: number, body: MovementBody) {
-      const product = await requireProduct(id);
-      const result = applyMovement(product.quantity, { type: body.type, quantity: body.quantity });
-      if (!result.ok) throw movementError(result.error);
-
+      // Lectura, validación, actualización atómica y creación del movimiento en UNA transacción.
+      // No hay salida sin movimiento asociado; si cualquier paso falla, el stock no cambia.
       return withTransaction(
         async (tx) => {
-          await setProductQuantity(tx, id, result.after);
+          const product = await findProductById(tx, id);
+          if (product === null || !allowedCategories.includes(product.category)) {
+            throw new NotFoundError(INVENTORY_MESSAGES.notFound);
+          }
+
+          const result = applyMovement(product.quantity, { type: body.type, quantity: body.quantity });
+          if (!result.ok) throw movementError(result.error);
+
+          // Referencias opcionales: deben existir; no se inventa información.
+          await assertMovementReferences(tx, body);
+
+          // Actualización condicional anti-carrera: solo actualiza si el stock sigue siendo `before`.
+          const updated = await tx.product.updateMany({
+            where: { id, quantity: result.before },
+            data: { quantity: result.after },
+          });
+          if (updated.count !== 1) throw new ConflictError(INVENTORY_MESSAGES.insufficient);
+
+          // Una salida nunca queda sin movimiento; `createMovement` participa en la misma transacción.
           const movement = await createMovement(tx, {
             productId: id,
             type: body.type,
@@ -249,6 +317,13 @@ export function createInventoryService(options: InventoryServiceOptions) {
             quantityAfter: result.after,
             reason: body.reason,
             userId: actor.id,
+            movementType: body.movementType ?? null,
+            departmentId: body.departmentId ?? null,
+            patientId: body.patientId ?? null,
+            treatmentId: body.treatmentId ?? null,
+            observations: body.observations ?? null,
+            actorName: actor.name ?? null,
+            actorRole: actor.role,
           });
           await writeAudit(tx, {
             userId: actor.id,
@@ -269,6 +344,11 @@ export function createInventoryService(options: InventoryServiceOptions) {
       return {
         data: applyFilters(rows, [
           equals((row) => row.type, query.type),
+          equals((row) => row.movementType, query.movementType),
+          equals((row) => row.userId, query.userId),
+          equals((row) => row.actorName, query.actorName),
+          equals((row) => row.actorRole, query.actorRole),
+          equals((row) => row.departmentId, query.departmentId),
           dateRange((row) => row.createdAt, { from: query.from, to: query.to }),
         ]),
       };

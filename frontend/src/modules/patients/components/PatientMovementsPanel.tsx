@@ -10,7 +10,7 @@ import type { PatientMovementType } from '../types';
 const MOVEMENT_LABELS: Record<PatientMovementType, string> = {
   ingreso: 'Ingreso',
   alta: 'Alta',
-  fallecimiento: 'Fallecimiento',
+  fallecimiento: 'Baja por defunción',
 };
 
 export interface PatientMovementsPanelProps {

@@ -13,7 +13,7 @@ import type { Actor } from '../services/staff.service';
 
 function actorOf(req: Request): Actor {
   if (!req.auth) throw new UnauthenticatedError();
-  return { id: req.auth.user.id, role: req.auth.user.role };
+  return { id: req.auth.user.id, role: req.auth.user.role, name: req.auth.user.name };
 }
 
 const idOf = (req: Request): number => (req.params as unknown as { id: number }).id;

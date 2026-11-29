@@ -77,7 +77,10 @@ export function computeDashboardStats(data: DashboardData): DashboardStats {
     }
   }
 
-  const rooms = occupancyCounters(data.rooms, data.assignments);
+  const rooms = occupancyCounters(
+    data.rooms.filter((room) => (room.kind ?? 'habitacion') === 'habitacion'),
+    data.assignments,
+  );
   const roomsByDepartment = new Map(rooms.byDepartment.map((d) => [d.departmentId, d]));
 
   return {

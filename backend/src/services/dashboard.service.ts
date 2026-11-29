@@ -1,6 +1,6 @@
 // Servicio del Dashboard administrativo (Req. 4, 8.8, 23.6).
 
-import type { DeliveryStatus, PatientStatus, ReleaseReason, Role, StoredEventType } from '../domain/constants';
+import type { DeliveryStatus, PatientStatus, ReleaseReason, Role, RoomKind, StoredEventType } from '../domain/constants';
 import { computeDashboardStats, type DashboardData } from '../domain/dashboard';
 import { fromDelivery, fromEvent, upcomingWindow } from '../domain/events';
 import { readDashboardData } from '../repositories/dashboard.repository';
@@ -22,7 +22,7 @@ export function createDashboardService(options: DashboardServiceOptions) {
         users: snapshot.users.map((user) => ({ role: user.role as Role, active: user.active })),
         patients: snapshot.patients.map((patient) => ({ status: patient.status as PatientStatus })),
         departments: snapshot.departments,
-        rooms: snapshot.rooms,
+        rooms: snapshot.rooms.map((room) => ({ ...room, kind: room.kind as RoomKind })),
         assignments: snapshot.assignments.map((assignment) => ({
           roomId: assignment.roomId,
           patientId: assignment.patientId,

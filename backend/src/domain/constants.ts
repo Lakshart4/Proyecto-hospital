@@ -48,6 +48,10 @@ export type ReleaseReason = (typeof RELEASE_REASONS)[number];
 export const ROOM_AVAILABILITY = ['disponible', 'ocupada'] as const;
 export type RoomAvailability = (typeof ROOM_AVAILABILITY)[number];
 
+/** Tipo de espacio físico: habitación con camas o quirófano. */
+export const ROOM_KINDS = ['habitacion', 'quirofano'] as const;
+export type RoomKind = (typeof ROOM_KINDS)[number];
+
 export const PRODUCT_CATEGORIES = ['insumo médico', 'medicamento', 'material de limpieza'] as const;
 export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
 
@@ -85,6 +89,20 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export const INVENTORY_MOVEMENT_TYPES = ['entrada', 'salida', 'ajuste'] as const;
 export type InventoryMovementType = (typeof INVENTORY_MOVEMENT_TYPES)[number];
+
+/** Subtipos del movimiento (`movementType`). Opcional en BD; exigido en salidas. */
+export const INVENTORY_MOVEMENT_SUBTYPES = [
+  'uso en tratamiento',
+  'consumo médico',
+  'enfermería',
+  'limpieza',
+  'caducado',
+  'daño/pérdida',
+  'transferencia',
+  'ajuste',
+  'otro',
+] as const;
+export type InventoryMovementSubtype = (typeof INVENTORY_MOVEMENT_SUBTYPES)[number];
 
 export const OPERATIONAL_STATUSES = ['disponible', 'en uso', 'en mantenimiento', 'fuera de servicio'] as const;
 export type OperationalStatus = (typeof OPERATIONAL_STATUSES)[number];

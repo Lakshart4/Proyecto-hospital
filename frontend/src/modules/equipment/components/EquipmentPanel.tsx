@@ -106,7 +106,7 @@ export function EquipmentPanel() {
         <Button onClick={() => { setEditing(null); setFormOpen(true); }}>Registrar equipo</Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-page p-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="medical-card grid grid-cols-1 gap-3 rounded-lg border border-border bg-page p-4 md:grid-cols-2 xl:grid-cols-4">
         <SearchBox value={search} onChange={setSearch} label="Buscar equipos" placeholder="Buscar por nombre o ubicación…" />
         <select aria-label="Filtrar por departamento" value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} className={INPUT_CLASSES}>
           <option value="">Todos los departamentos</option>
@@ -136,7 +136,7 @@ export function EquipmentPanel() {
         <div className="flex flex-col gap-5">
           {equipmentQuery.loading && <p role="status" className="text-sm text-muted">Actualizando equipos…</p>}
           {groups.map(([id, group]) => (
-            <article key={id} className="overflow-hidden rounded-lg border border-border bg-page">
+            <article key={id} className="medical-card overflow-hidden rounded-lg border border-border bg-page">
               <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-active px-4 py-3">
                 <h2 className="font-semibold text-heading">{group.name}</h2>
                 <p className="text-sm text-muted">

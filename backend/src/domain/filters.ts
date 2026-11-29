@@ -157,22 +157,34 @@ export interface MovementLike {
   userId: number;
   createdAt: Date;
   product: { category: string };
+  movementType?: string | null;
+  departmentId?: number | null;
+  actorName?: string | null;
+  actorRole?: string | null;
 }
 
 export interface MovementFilters extends DateRange {
   productId?: number;
   category?: string;
   type?: string;
+  movementType?: string;
   userId?: number;
+  actorName?: string;
+  actorRole?: string;
+  departmentId?: number;
 }
 
-/** Criterios del historial de movimientos: Producto, categoría, tipo, usuario y rango de fechas inclusivo. */
+/** Criterios del historial de movimientos: Producto, categoría, tipo, subtipo, empleado, rol, departamento y rango de fechas inclusivo. */
 export function movementCriteria(filters: MovementFilters): Criterion<MovementLike>[] {
   return [
     equals((m: MovementLike) => m.productId, filters.productId),
     equals((m: MovementLike) => m.product.category, filters.category),
     equals((m: MovementLike) => m.type, filters.type),
+    equals((m: MovementLike) => m.movementType, filters.movementType),
     equals((m: MovementLike) => m.userId, filters.userId),
+    equals((m: MovementLike) => m.actorName, filters.actorName),
+    equals((m: MovementLike) => m.actorRole, filters.actorRole),
+    equals((m: MovementLike) => m.departmentId, filters.departmentId),
     dateRange((m: MovementLike) => m.createdAt, { from: filters.from, to: filters.to }),
   ];
 }
