@@ -1,6 +1,7 @@
 import type { Page, PatientStatus } from '../patients/types';
 
 export type RoomAvailability = 'disponible' | 'ocupada';
+export type RoomKind = 'habitacion' | 'quirofano';
 export type ReleaseReason = 'alta' | 'fallecimiento';
 
 export interface RoomDepartment {
@@ -24,6 +25,7 @@ export interface Room {
   departmentId: number;
   department: RoomDepartment;
   capacity: number;
+  kind: RoomKind;
   activeCount: number;
   availability: RoomAvailability;
   patients: RoomPatient[];
@@ -42,11 +44,13 @@ export interface DepartmentOccupancyCount extends OccupancyCount {
 
 export interface RoomCounters {
   total: OccupancyCount;
+  byKind: Record<RoomKind, OccupancyCount>;
   byDepartment: DepartmentOccupancyCount[];
 }
 
 export interface RoomFilters {
   departmentId?: number;
+  kind?: RoomKind | '';
   availability?: RoomAvailability | '';
 }
 

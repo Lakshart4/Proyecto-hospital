@@ -35,7 +35,9 @@ try {
 }
 
 // La semilla existente es transaccional e idempotente; solo se ejecuta si no hay datos.
-if (databaseIsEmpty) {
+// Sincronización demo controlada en BD existente; `runSeed` exige producción + `ALLOW_DEMO_PASSWORDS_IN_PRODUCTION=true`.
+const syncDemoPasswords = process.env.SYNC_DEMO_PASSWORDS === 'true';
+if (databaseIsEmpty || syncDemoPasswords) {
   const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const seed = spawnSync(npmCommand, ['run', 'seed'], { cwd: backendDir, stdio: 'inherit', env: process.env });
   if (seed.error) throw seed.error;

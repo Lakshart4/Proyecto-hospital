@@ -21,7 +21,7 @@ import { PATIENT_STATUS_LABELS, patientFullName } from '../utils';
 const STATUS_TABS: readonly TabItem<PatientStatus>[] = [
   { id: 'activo', label: 'Activos' },
   { id: 'dado de alta', label: 'Dados de alta' },
-  { id: 'fallecido', label: 'Fallecidos' },
+  { id: 'fallecido', label: 'Bajas' },
 ];
 
 function statusTone(status: PatientStatus): 'success' | 'info' | 'danger' {

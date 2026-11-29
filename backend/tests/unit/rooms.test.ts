@@ -221,6 +221,10 @@ describe('occupancyCounters', () => {
     const { rooms, assignments } = baseState();
     expect(occupancyCounters(rooms, assignments)).toEqual({
       total: { occupied: 1, available: 2, total: 3 },
+      byKind: {
+        habitacion: { occupied: 1, available: 2, total: 3 },
+        quirofano: { occupied: 0, available: 0, total: 0 },
+      },
       byDepartment: [
         { departmentId: 1, occupied: 1, available: 1, total: 2 },
         { departmentId: 2, occupied: 0, available: 1, total: 1 },
@@ -229,7 +233,14 @@ describe('occupancyCounters', () => {
   });
 
   it('sin Habitaciones devuelve ceros', () => {
-    expect(occupancyCounters([], [])).toEqual({ total: { occupied: 0, available: 0, total: 0 }, byDepartment: [] });
+    expect(occupancyCounters([], [])).toEqual({
+      total: { occupied: 0, available: 0, total: 0 },
+      byKind: {
+        habitacion: { occupied: 0, available: 0, total: 0 },
+        quirofano: { occupied: 0, available: 0, total: 0 },
+      },
+      byDepartment: [],
+    });
   });
 });
 

@@ -5,7 +5,7 @@
 
 import { loadDotEnvFile, loadEnvOrExit } from '../src/config/env';
 import { disconnectPrisma } from '../src/lib/prisma';
-import { DEMO_PASSWORD_VARIABLES, countSeedData, formatCredentialsTable, runSeed } from './seed/run-seed';
+import { DEMO_PASSWORD_VARIABLES, countSeedData, runSeed } from './seed/run-seed';
 
 async function main(): Promise<void> {
   loadDotEnvFile();
@@ -17,15 +17,19 @@ async function main(): Promise<void> {
   }
 
   console.log('Ejecutando la semilla de datos demo...');
-  const result = await runSeed({ demoPasswords: config.demoPasswords });
+  const result = await runSeed({
+    demoPasswords: config.demoPasswords,
+    nodeEnv: config.nodeEnv,
+    allowDemoPasswordsInProduction: config.allowDemoPasswordsInProduction,
+    syncDemoPasswords: config.syncDemoPasswords,
+  });
   const counts = await countSeedData();
 
   console.log(`Semilla completada. Fecha de referencia de los datos: ${result.referenceDate.toISOString()}.`);
   console.log(`PDF creados en esta ejecución: ${result.createdFiles.length}.`);
   console.log('Registros en la base de datos:');
   for (const [model, count] of Object.entries(counts)) console.log(`  ${model}: ${count}`);
-  console.log('');
-  console.log(formatCredentialsTable(result.credentials));
+  console.log('Semilla demo completada; no se registran contraseñas ni hashes.');
 }
 
 main()

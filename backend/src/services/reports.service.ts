@@ -48,6 +48,7 @@ export function createReportsService(db: Database, now: () => Date = () => new D
           orderBy: { name: 'asc' },
           include: {
             rooms: {
+              where: { kind: 'habitacion' },
               include: { assignments: { where: { endedAt: null }, select: { id: true } } },
             },
           },

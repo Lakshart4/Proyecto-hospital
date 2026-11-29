@@ -8,7 +8,7 @@ export async function readDashboardData(db: Database) {
     db.user.findMany({ select: { role: true, active: true } }),
     db.patient.findMany({ select: { status: true } }),
     db.department.findMany({ select: { id: true, name: true }, orderBy: { id: 'asc' } }),
-    db.room.findMany({ select: { id: true, departmentId: true, capacity: true } }),
+    db.room.findMany({ select: { id: true, departmentId: true, capacity: true, kind: true } }),
     db.roomAssignment.findMany({
       select: {
         roomId: true,

@@ -1,8 +1,11 @@
+import { BedDouble, Scissors } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../shared/components/Button';
+import { MedicalVisual } from '../../../shared/components/MedicalVisual';
 import { ProgressBar } from '../../../shared/components/ProgressBar';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
 import { formatDateTime } from '../../../shared/lib/formatters';
+import { ROOM_KIND_LABELS } from '../labels';
 import type { Room, RoomPatient } from '../types';
 
 export interface RoomCardProps {
@@ -15,14 +18,31 @@ export interface RoomCardProps {
 
 export function RoomCard({ room, onAssign, onRelease, onEdit, onDelete }: RoomCardProps) {
   const occupied = room.availability === 'ocupada';
+  const isTheater = room.kind === 'quirofano';
+  const KindIcon = isTheater ? Scissors : BedDouble;
+  const kindLabel = ROOM_KIND_LABELS[room.kind];
   return (
-    <article className="flex flex-col gap-4 rounded-lg border border-border bg-page p-4 shadow-sm" aria-label={`Habitación ${room.number}`}>
+    <article
+      className={`medical-card flex flex-col gap-4 rounded-lg border bg-page p-4 shadow-sm ${isTheater ? 'border-status-purple-fg/40' : 'border-border'}`}
+      aria-label={`${kindLabel} ${room.number}`}
+    >
+      <div className="pointer-events-none absolute right-3 top-3 h-14 w-20 opacity-45" aria-hidden="true">
+        <MedicalVisual kind={isTheater ? 'rooms-theater' : 'rooms-bed'} className="h-14 w-20" />
+      </div>
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-semibold text-heading">Habitación {room.number}</h3>
-          <p className="text-sm text-muted">{room.department.name}</p>
+        <div className="flex items-start gap-3">
+          <span className={`mt-0.5 rounded-md p-2 ${isTheater ? 'bg-status-purple-bg text-status-purple-fg' : 'bg-active text-primary'}`} aria-hidden="true">
+            <KindIcon className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="text-lg font-semibold text-heading">{kindLabel} {room.number}</h3>
+            <p className="text-sm text-muted">{room.department.name}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <StatusBadge value={kindLabel} tone={isTheater ? 'purple' : 'info'} />
+              <StatusBadge value={occupied ? 'Ocupada' : 'Disponible'} tone={occupied ? 'danger' : 'success'} />
+            </div>
+          </div>
         </div>
-        <StatusBadge value={occupied ? 'Ocupada' : 'Disponible'} tone={occupied ? 'danger' : 'success'} />
       </div>
       <ProgressBar label={`Ocupación: ${room.activeCount} de ${room.capacity} pacientes`} value={(room.activeCount / room.capacity) * 100} />
       <div className="flex-1">

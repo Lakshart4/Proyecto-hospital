@@ -75,7 +75,21 @@ export async function setProductQuantity(tx: DbClient, id: number, quantity: num
 
 export async function createDeliveryMovement(
   tx: DbClient,
-  data: { productId: number; quantityBefore: number; quantityAfter: number; reason: string; userId: number; deliveryId: number },
+  data: {
+    productId: number;
+    quantityBefore: number;
+    quantityAfter: number;
+    reason: string;
+    userId: number;
+    deliveryId: number;
+    actorName?: string | null;
+    actorRole?: string | null;
+    movementType?: string | null;
+    observations?: string | null;
+    departmentId?: number | null;
+    patientId?: number | null;
+    treatmentId?: number | null;
+  },
 ) {
   // Cualquier fallo del Movimiento debe llegar como 500 y revertir la recepción
   // completa; no se convierte en un 400 de referencia inválida (Req. 24.3 y 25.7).

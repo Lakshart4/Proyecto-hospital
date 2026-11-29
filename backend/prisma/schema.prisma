@@ -20,11 +20,12 @@ model Department {
   id   Int    @id @default(autoincrement())
   name String @unique
 
-  users            User[]
-  patients         Patient[]
-  patientMovements PatientMovement[]
-  rooms            Room[]
-  equipment        Equipment[]
+  users                User[]
+  patients             Patient[]
+  patientMovements     PatientMovement[]
+  rooms                Room[]
+  equipment            Equipment[]
+  inventoryMovements   InventoryMovement[]
 }
 
 /// Cuenta de usuario y Perfil del Empleado. El Administrador (Director) es un User con rol ADMIN.
@@ -212,10 +213,11 @@ model Patient {
   createdAt              DateTime   @default(now())
   updatedAt              DateTime   @updatedAt
 
-  movements    PatientMovement[]
-  treatments   Treatment[]
-  appointments Appointment[]
-  assignments  RoomAssignment[]
+  movements          PatientMovement[]
+  treatments         Treatment[]
+  appointments       Appointment[]
+  assignments        RoomAssignment[]
+  inventoryMovements InventoryMovement[]
 
   @@index([status])
   @@index([departmentId])
@@ -253,6 +255,8 @@ model Treatment {
   createdById Int
   createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
 
+  inventoryMovements InventoryMovement[]
+
   @@index([patientId, scheduledAt])
   @@index([status, scheduledAt])
 }
@@ -288,6 +292,8 @@ model Room {
   departmentId Int
   department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   capacity     Int
+  /// "habitacion" o "quirofano"; los registros existentes conservan "habitacion".
+  kind         String     @default("habitacion")
 
   assignments RoomAssignment[]
 
@@ -393,9 +399,32 @@ model InventoryMovement {
   delivery       SupplierDelivery? @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
   createdAt      DateTime          @default(now())
 
+  /// Subtipo del movimiento (uso en tratamiento, consumo médico, enfermería, limpieza, caducado, daño/pérdida, transferencia, ajuste u otro). Opcional en registros históricos.
+  movementType   String?
+  /// Departamento opcional asociado al movimiento.
+  departmentId   Int?
+  department     Department?       @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  /// Paciente opcional asociado al movimiento.
+  patientId      Int?
+  patient        Patient?          @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  /// Tratamiento opcional asociado al movimiento.
+  treatmentId    Int?
+  treatment      Treatment?        @relation(fields: [treatmentId], references: [id], onDelete: SetNull)
+  /// Observaciones opcionales.
+  observations   String?
+  /// Snapshot del empleado que realizó el movimiento (nombre).
+  actorName      String?
+  /// Snapshot del rol del empleado que realizó el movimiento.
+  actorRole      String?
+
   @@index([productId, createdAt])
   @@index([type])
   @@index([userId])
+  @@index([movementType])
+  @@index([departmentId])
+  @@index([patientId])
+  @@index([treatmentId])
+  @@index([actorRole])
 }
 
 // ============================================================

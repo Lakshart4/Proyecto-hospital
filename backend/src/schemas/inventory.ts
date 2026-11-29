@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import {
   CONTROL_CLASSES,
+  INVENTORY_MOVEMENT_SUBTYPES,
   INVENTORY_MOVEMENT_TYPES,
   MEDICATION_TYPES,
   PRODUCT_AVAILABILITY,
@@ -29,6 +30,10 @@ export const CONTROL_CLASS_MESSAGE = 'La clasificación de control no es válida
 export const QUANTITY_MESSAGE = 'La cantidad debe ser un número entero entre 0 y 999999.';
 export const MOVEMENT_TYPE_MESSAGE = 'El tipo de movimiento debe ser entrada, salida o ajuste.';
 export const MOVEMENT_REASON_MESSAGE = 'El motivo es obligatorio y debe tener como máximo 200 caracteres.';
+export const MOVEMENT_SUBTYPE_MESSAGE =
+  'El subtipo debe ser uso en tratamiento, consumo médico, enfermería, limpieza, caducado, daño/pérdida, transferencia, ajuste u otro.';
+export const MOVEMENT_SUBTYPE_REQUIRED_MESSAGE = 'El subtipo es obligatorio para las salidas.';
+export const OBSERVATIONS_MESSAGE = 'Las observaciones deben tener como máximo 500 caracteres.';
 
 const optionalEnum = <T extends readonly [string, ...string[]]>(values: T, message: string) =>
   z.preprocess(
@@ -83,11 +88,36 @@ export const productBodySchema = z.object({
 
 export type ProductBody = z.infer<typeof productBodySchema>;
 
-export const movementBodySchema = z.object({
-  type: z.enum(INVENTORY_MOVEMENT_TYPES, { error: MOVEMENT_TYPE_MESSAGE }),
-  quantity: intInRange(0, 999_999, { invalid: QUANTITY_MESSAGE }),
-  reason: requiredText({ max: 200, tooLong: MOVEMENT_REASON_MESSAGE }),
-});
+export const movementBodySchema = z
+  .object({
+    type: z.enum(INVENTORY_MOVEMENT_TYPES, { error: MOVEMENT_TYPE_MESSAGE }),
+    quantity: intInRange(0, 999_999, { invalid: QUANTITY_MESSAGE }),
+    reason: requiredText({ max: 200, tooLong: MOVEMENT_REASON_MESSAGE }),
+    movementType: optionalEnum(INVENTORY_MOVEMENT_SUBTYPES, MOVEMENT_SUBTYPE_MESSAGE),
+    departmentId: optionalQueryIntInRange(1, MAX_ID),
+    patientId: optionalQueryIntInRange(1, MAX_ID),
+    treatmentId: optionalQueryIntInRange(1, MAX_ID),
+    observations: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string({ error: TEXT_TYPE_MESSAGE }).trim().max(500, OBSERVATIONS_MESSAGE).optional(),
+    ),
+  })
+  .superRefine((values, context) => {
+    // Una salida siempre es un movimiento trazable: producto (ya identificado), cantidad positiva,
+    // subtipo y motivo. No se permite suplantar al empleado; el actor lo fija el backend desde la sesión.
+    if (values.type === 'salida') {
+      if (!Number.isSafeInteger(values.quantity) || values.quantity < 1) {
+        context.addIssue({
+          code: 'custom',
+          path: ['quantity'],
+          message: 'La cantidad de una salida debe ser un número entero positivo.',
+        });
+      }
+      if (values.movementType === undefined) {
+        context.addIssue({ code: 'custom', path: ['movementType'], message: MOVEMENT_SUBTYPE_REQUIRED_MESSAGE });
+      }
+    }
+  });
 
 export type MovementBody = z.infer<typeof movementBodySchema>;
 
@@ -96,7 +126,17 @@ export const movementListQuerySchema = z
     productId: optionalQueryIntInRange(1, MAX_ID),
     category: optionalEnum(PRODUCT_CATEGORIES, CATEGORY_MESSAGE),
     type: optionalEnum(INVENTORY_MOVEMENT_TYPES, MOVEMENT_TYPE_MESSAGE),
+    movementType: optionalEnum(INVENTORY_MOVEMENT_SUBTYPES, MOVEMENT_SUBTYPE_MESSAGE),
     userId: optionalQueryIntInRange(1, MAX_ID),
+    actorName: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string({ error: TEXT_TYPE_MESSAGE }).max(100, 'Debe tener como máximo 100 caracteres.').optional(),
+    ),
+    actorRole: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string({ error: TEXT_TYPE_MESSAGE }).max(50, 'Debe tener como máximo 50 caracteres.').optional(),
+    ),
+    departmentId: optionalQueryIntInRange(1, MAX_ID),
     from: queryDateField(),
     to: queryDateField(),
   })
@@ -107,6 +147,17 @@ export type MovementListQuery = z.infer<typeof movementListQuerySchema>;
 export const productMovementsQuerySchema = z
   .object({
     type: optionalEnum(INVENTORY_MOVEMENT_TYPES, MOVEMENT_TYPE_MESSAGE),
+    movementType: optionalEnum(INVENTORY_MOVEMENT_SUBTYPES, MOVEMENT_SUBTYPE_MESSAGE),
+    userId: optionalQueryIntInRange(1, MAX_ID),
+    actorName: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string({ error: TEXT_TYPE_MESSAGE }).max(100, 'Debe tener como máximo 100 caracteres.').optional(),
+    ),
+    actorRole: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string({ error: TEXT_TYPE_MESSAGE }).max(50, 'Debe tener como máximo 50 caracteres.').optional(),
+    ),
+    departmentId: optionalQueryIntInRange(1, MAX_ID),
     from: queryDateField(),
     to: queryDateField(),
   })

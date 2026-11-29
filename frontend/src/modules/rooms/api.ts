@@ -9,12 +9,14 @@ import type {
   RoomCounters,
   RoomDepartment,
   RoomFilters,
+  RoomKind,
 } from './types';
 
 export interface RoomPayload {
   number: number;
   departmentId: number;
   capacity: number;
+  kind: RoomKind;
 }
 
 export interface ReleasePayload {
@@ -33,7 +35,7 @@ function queryString(values: Record<string, string | number | undefined>): strin
 }
 
 export async function listRooms(filters: RoomFilters = {}, signal?: AbortSignal): Promise<Room[]> {
-  const query = queryString({ departmentId: filters.departmentId, availability: filters.availability || undefined });
+  const query = queryString({ departmentId: filters.departmentId, kind: filters.kind || undefined, availability: filters.availability || undefined });
   const response = await apiClient.get<{ data: Room[] }>(`/rooms${query}`, signal ? { signal } : {});
   return response.data;
 }

@@ -297,7 +297,12 @@ describe('Semilla: base nueva', () => {
 
   it('guarda solo hashes en el formato nuevo (bcrypt sobre SHA-256): 11 contraseñas distintas que no aparecen en la base de datos', async () => {
     expect(first.credentials).toHaveLength(11);
-    expect(first.credentials.every((c) => c.source === 'generada' && c.password?.length === 16)).toBe(true);
+    // Fase 4: contraseñas demo deterministas por cuenta, NO aleatorias de 16 caracteres; se hashean con bcrypt.
+    const accountFor = (email: string) => EXPECTED_ACCOUNTS.find((account) => account[1] === email);
+    expect(first.credentials.every((c) => {
+      const account = accountFor(c.email);
+      return c.source === 'generada' && account !== undefined && c.password === `demo-${c.role}-${account[0]}`;
+    })).toBe(true);
     const passwords = first.credentials.map((c) => c.password as string);
     expect(new Set(passwords).size).toBe(11);
 
@@ -314,7 +319,13 @@ describe('Semilla: base nueva', () => {
 
     const table = formatCredentialsTable(first.credentials);
     expect(table).toContain('CREDENCIALES DEMO');
-    for (const credential of first.credentials) expect(table).toContain(credential.email);
+    for (const credential of first.credentials) {
+      expect(table).toContain(credential.email);
+      // Fase 4: nunca mostrar contraseña ni hash en la salida.
+      if (credential.password) expect(table).not.toContain(credential.password);
+      const hashed = users.find((u) => u.email === credential.email)?.passwordHash ?? '';
+      expect(table).not.toContain(hashed);
+    }
   });
 
   it('es idempotente: la segunda ejecución no crea, modifica ni reescribe nada y conserva las contraseñas', async () => {
@@ -328,43 +339,116 @@ describe('Semilla: base nueva', () => {
     expect(listFiles(documentsDir)).toHaveLength(20);
   });
 
-  it('actualiza solo la contraseña de la cuenta cuya variable está definida', async () => {
+  it('nunca sobrescribe passwordHash de una cuenta existente aunque exista DEMO_*_PASSWORD', async () => {
     const before = await snapshot(client);
     const result = await runSeed({
       client, documentsDir, bcryptRounds: ROUNDS, demoPasswords: { DEMO_DOCTOR_1_PASSWORD: DOCTOR_1_PASSWORD },
     });
     const after = await snapshot(client);
 
+    // Fase 4: una cuenta demo ya existente NO modifica su contraseña ni su hash; la variable se ignora.
     const changed = after.users.filter((user, index) => user.passwordHash !== before.users[index]?.passwordHash);
-    expect(changed.map((u) => u.email)).toEqual(['medico1@example.com']);
-    expect(passwordHashFormat(changed[0]?.passwordHash ?? '')).toBe('bcrypt-sha256');
-    expect(await verifyPassword(DOCTOR_1_PASSWORD, changed[0]?.passwordHash ?? '')).toBe(true);
-    expect(result.credentials.filter((c) => c.source === 'variable').map((c) => c.variable)).toEqual(['DEMO_DOCTOR_1_PASSWORD']);
-    expect(result.credentials.filter((c) => c.source === 'conservada')).toHaveLength(10);
+    expect(changed).toEqual([]);
+    const medico1 = after.users.find((u) => u.email === 'medico1@example.com');
+    expect(medico1?.passwordHash).toBe(before.users.find((u) => u.email === 'medico1@example.com')?.passwordHash);
+    expect(await verifyPassword(DOCTOR_1_PASSWORD, medico1?.passwordHash ?? '')).toBe(false);
+    expect(result.credentials.filter((c) => c.source === 'variable')).toHaveLength(0);
+    expect(result.credentials.find((c) => c.variable === 'DEMO_DOCTOR_1_PASSWORD')?.source).toBe('conservada');
+    expect(result.credentials.filter((c) => c.source === 'conservada')).toHaveLength(11);
+    expect(result.credentials.find((c) => c.variable === 'DEMO_DOCTOR_1_PASSWORD')?.password).toBeNull();
 
-    const { users: _usersAfter, ...restAfter } = after;
-    const { users: _usersBefore, ...restBefore } = before;
-    expect(restAfter).toEqual(restBefore);
+    // Fase 4: `mustChangePassword=false` solo para cuentas demo; snapshot intacto.
+    expect(after.users.every((u) => u.mustChangePassword === false)).toBe(true);
+    expect(after).toEqual(before);
     expect(await countSeedData(client)).toEqual(EXPECTED_COUNTS);
   });
 
-  it('rechaza contraseñas repetidas sin mostrarlas y sin escribir nada', async () => {
+  it('conserva contraseñas existentes sin rechazo por coincidencias y sin mostrar secretos', async () => {
     const before = await snapshot(client);
 
-    const duplicated = runSeed({
+    // Fase 4: contraseñas repetidas en cuentas YA existentes no se sobrescriben ni se rechazan por coincidencias.
+    const duplicatedKept = await runSeed({
       client, documentsDir, bcryptRounds: ROUNDS,
       demoPasswords: { DEMO_NURSE_1_PASSWORD: REPEATED_PASSWORD, DEMO_NURSE_2_PASSWORD: REPEATED_PASSWORD },
     });
-    await expect(duplicated).rejects.toBeInstanceOf(SeedError);
-    await expect(duplicated).rejects.toThrow(/DEMO_NURSE_1_PASSWORD = DEMO_NURSE_2_PASSWORD/);
-    await duplicated.catch((error: Error) => expect(error.message).not.toContain(REPEATED_PASSWORD));
+    expect(duplicatedKept.credentials.every((c) => c.source === 'conservada' && c.password === null)).toBe(true);
+    expect(JSON.stringify(duplicatedKept)).not.toContain(REPEATED_PASSWORD);
 
-    const matchesKept = runSeed({
+    // Fase 4: coincidencia con contraseña de otra cuenta existente tampoco se rechaza; nada se sobrescribe.
+    const matchesKept = await runSeed({
       client, documentsDir, bcryptRounds: ROUNDS, demoPasswords: { DEMO_NURSE_3_PASSWORD: DOCTOR_1_PASSWORD },
     });
-    await expect(matchesKept).rejects.toThrow(/DEMO_NURSE_3_PASSWORD.*medico1@example\.com/);
-    await matchesKept.catch((error: Error) => expect(error.message).not.toContain(DOCTOR_1_PASSWORD));
+    expect(matchesKept.credentials.every((c) => c.source === 'conservada' && c.password === null)).toBe(true);
+    expect(JSON.stringify(matchesKept)).not.toContain(DOCTOR_1_PASSWORD);
+    expect(JSON.stringify(matchesKept)).not.toContain(REPEATED_PASSWORD);
 
+    // Seguridad conservada: para cuentas NUEVAS, contraseñas repetidas sí se rechazan sin mostrarlas ni escribir nada.
+    const duplicatedFresh = createTempDatabase('hm-dup-');
+    try {
+      const rejected = runSeed({
+        client: duplicatedFresh.client, documentsDir, bcryptRounds: ROUNDS,
+        demoPasswords: { DEMO_NURSE_1_PASSWORD: REPEATED_PASSWORD, DEMO_NURSE_2_PASSWORD: REPEATED_PASSWORD },
+      });
+      await expect(rejected).rejects.toBeInstanceOf(SeedError);
+      await expect(rejected).rejects.toThrow(/DEMO_NURSE_1_PASSWORD = DEMO_NURSE_2_PASSWORD/);
+      await rejected.catch((error: Error) => expect(error.message).not.toContain(REPEATED_PASSWORD));
+    } finally {
+      await duplicatedFresh.cleanup();
+    }
+
+    expect(await snapshot(client)).toEqual(before);
+  });
+
+  it('sincronización controlada: solo DEMO_ACCOUNTS, idempotente y sin tocar cuentas reales', async () => {
+    const realPassword = randomPassword();
+    const realHash = await bcrypt.hash(realPassword, ROUNDS);
+    await client.user.create({
+      data: {
+        internalId: 'REAL-001', email: 'real@example.com', passwordHash: realHash, role: 'DOCTOR',
+        mustChangePassword: true, active: true, name: 'Real', position: 'Médico', description: '', specialty: 'General',
+        departmentId: 1, yearsExperience: 1, shift: 'matutino', phone: '',
+      },
+    });
+    await client.user.update({ where: { email: 'medico1@example.com' }, data: { passwordHash: await bcrypt.hash(randomPassword(), ROUNDS) } });
+
+    const result = await runSeed({
+      client, documentsDir, bcryptRounds: ROUNDS,
+      demoPasswords: { DEMO_DOCTOR_1_PASSWORD: DOCTOR_1_PASSWORD },
+      syncDemoPasswords: true,
+    });
+    expect(formatCredentialsTable(result.credentials)).not.toContain(DOCTOR_1_PASSWORD);
+    expect(formatCredentialsTable(result.credentials)).not.toContain(realPassword);
+    expect(JSON.stringify(result)).not.toContain(realPassword);
+
+    const medico1 = await client.user.findUniqueOrThrow({ where: { email: 'medico1@example.com' } });
+    expect(await verifyPassword(DOCTOR_1_PASSWORD, medico1.passwordHash)).toBe(true);
+    expect(medico1.passwordHash).not.toBe(realHash);
+    expect(medico1.mustChangePassword).toBe(false);
+
+    const real = await client.user.findUniqueOrThrow({ where: { email: 'real@example.com' } });
+    expect(real.passwordHash).toBe(realHash);
+    expect(await verifyPassword(realPassword, real.passwordHash)).toBe(true);
+    expect(real.mustChangePassword).toBe(true);
+
+    const afterFirst = await snapshot(client);
+    const second = await runSeed({
+      client, documentsDir, bcryptRounds: ROUNDS,
+      demoPasswords: { DEMO_DOCTOR_1_PASSWORD: DOCTOR_1_PASSWORD },
+      syncDemoPasswords: true,
+    });
+    expect(await snapshot(client)).toEqual(afterFirst);
+    expect(second.credentials.find((c) => c.email === 'medico1@example.com')?.source).toBe('conservada');
+    expect(JSON.stringify(second)).not.toContain(DOCTOR_1_PASSWORD);
+  });
+
+  it('producción no sincroniza cuentas demo sin autorización explícita', async () => {
+    const before = await snapshot(client);
+    await expect(runSeed({
+      client, documentsDir, bcryptRounds: ROUNDS,
+      demoPasswords: { DEMO_DOCTOR_1_PASSWORD: DOCTOR_1_PASSWORD },
+      nodeEnv: 'production',
+      syncDemoPasswords: true,
+    })).rejects.toBeInstanceOf(SeedError);
     expect(await snapshot(client)).toEqual(before);
   });
 
@@ -383,15 +467,20 @@ describe('Semilla: base nueva', () => {
     expect(await verifyPassword(legacyPassword, legacyHash)).toBe(true);
 
     // La comparación con contraseñas conservadas también reconoce el formato clásico.
-    const matchesLegacy = runSeed({ client, documentsDir, bcryptRounds: ROUNDS, demoPasswords: { DEMO_NURSE_3_PASSWORD: legacyPassword } });
-    await expect(matchesLegacy).rejects.toThrow(/DEMO_NURSE_3_PASSWORD.*medico2@example\.com/);
+    // Fase 4: coincidencia con contraseña conservada (clásica bcrypt) no se rechaza ni se sobrescribe.
+    const matchesLegacy = await runSeed({ client, documentsDir, bcryptRounds: ROUNDS, demoPasswords: { DEMO_NURSE_3_PASSWORD: legacyPassword } });
+    expect(matchesLegacy.credentials.find((c) => c.email === 'medico2@example.com')?.source).toBe('conservada');
+    expect(JSON.stringify(matchesLegacy)).not.toContain(legacyPassword);
     expect(await snapshot(client)).toEqual(before);
 
     // Con su variable definida, la cuenta pasa al formato nuevo con esa contraseña.
+    // Fase 4: con su variable definida, la cuenta existente sigue sin cambiar a formato nuevo; el hash clásico se conserva.
     await runSeed({ client, documentsDir, bcryptRounds: ROUNDS, demoPasswords: { DEMO_DOCTOR_2_PASSWORD: legacyPassword } });
     const updated = await client.user.findUniqueOrThrow({ where: { email: 'medico2@example.com' } });
-    expect(passwordHashFormat(updated.passwordHash)).toBe('bcrypt-sha256');
+    expect(updated.passwordHash).toBe(legacyHash);
+    expect(passwordHashFormat(updated.passwordHash)).toBe('bcrypt-legacy');
     expect(await verifyPassword(legacyPassword, updated.passwordHash)).toBe(true);
+    expect(await snapshot(client)).toEqual(before);
   });
 });
 

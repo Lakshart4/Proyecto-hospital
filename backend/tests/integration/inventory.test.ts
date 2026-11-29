@@ -63,13 +63,13 @@ describe('Inventario médico', () => {
     expect(updated.status).toBe(200);
     expect(updated.body.data).toMatchObject({ quantity: 2, lowStock: true });
 
-    const movement = await request(app).post(`/api/inventory/products/${id}/movements`).set('Cookie', cookie).send({ type: 'salida', quantity: 2, reason: 'Consumo ficticio de prueba' });
+    const movement = await request(app).post(`/api/inventory/products/${id}/movements`).set('Cookie', cookie).send({ type: 'salida', quantity: 2, reason: 'Consumo ficticio de prueba', movementType: 'consumo médico' });
     expect(movement.status).toBe(201);
     expect(movement.body.data).toMatchObject({ quantityBefore: 2, quantityAfter: 0, type: 'salida' });
 
     const exhausted = await request(app).get(`/api/inventory/products/${id}`).set('Cookie', cookie);
     expect(exhausted.body.data).toMatchObject({ quantity: 0, lowStock: true, availability: 'agotado' });
-    const rejected = await request(app).post(`/api/inventory/products/${id}/movements`).set('Cookie', cookie).send({ type: 'salida', quantity: 1, reason: 'Salida inválida' });
+    const rejected = await request(app).post(`/api/inventory/products/${id}/movements`).set('Cookie', cookie).send({ type: 'salida', quantity: 1, reason: 'Salida inválida', movementType: 'consumo médico' });
     expect(rejected.status).toBe(409);
     expect((await client.product.findUniqueOrThrow({ where: { id } })).quantity).toBe(0);
 

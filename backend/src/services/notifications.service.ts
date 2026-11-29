@@ -123,6 +123,7 @@ export function createNotificationsService(db: Database, now: () => Date = () =>
               id: true,
               name: true,
               rooms: {
+                where: { kind: 'habitacion' },
                 select: {
                   capacity: true,
                   assignments: { where: { endedAt: null }, select: { id: true } },

@@ -12,6 +12,7 @@ import {
   type PatientStatus,
   type ReleaseReason,
   type RoomAvailability,
+  type RoomKind,
 } from './constants';
 import type { DateRange } from './filters';
 
@@ -20,6 +21,8 @@ export interface RoomLike {
   departmentId: number;
   /** Capacidad de 1 a 10 Pacientes. */
   capacity: number;
+  /** Tipo de espacio; si no se indica se asume "habitacion" (compatibilidad). */
+  kind?: RoomKind;
 }
 
 export interface PatientLike {
@@ -217,27 +220,34 @@ export interface OccupancyCount {
 
 export interface OccupancyCounters {
   total: OccupancyCount;
+  /** Desglose por tipo de espacio; las métricas de camas usan `habitacion`. */
+  byKind: Record<RoomKind, OccupancyCount>;
   byDepartment: (OccupancyCount & { departmentId: number })[];
 }
 
 /**
- * Habitaciones ocupadas y disponibles, en total y por Departamento, calculadas con las Asignaciones
- * activas. Los Departamentos aparecen ordenados por id.
+ * Habitaciones ocupadas y disponibles, en total, por tipo de espacio y por Departamento, calculadas
+ * con las Asignaciones activas. Los Departamentos aparecen ordenados por id.
  */
 export function occupancyCounters(rooms: readonly RoomLike[], assignments: readonly AssignmentLike[]): OccupancyCounters {
   const total: OccupancyCount = { occupied: 0, available: 0, total: 0 };
+  const byKind: Record<RoomKind, OccupancyCount> = {
+    habitacion: { occupied: 0, available: 0, total: 0 },
+    quirofano: { occupied: 0, available: 0, total: 0 },
+  };
   const byDepartment = new Map<number, OccupancyCount & { departmentId: number }>();
   for (const room of rooms) {
     const occupied = roomAvailability(activeCountOf(room.id, assignments), room.capacity) === 'ocupada';
+    const kind = room.kind ?? 'habitacion';
     const department = byDepartment.get(room.departmentId) ?? { departmentId: room.departmentId, occupied: 0, available: 0, total: 0 };
-    for (const count of [total, department]) {
+    for (const count of [total, byKind[kind], department]) {
       count.total += 1;
       if (occupied) count.occupied += 1;
       else count.available += 1;
     }
     byDepartment.set(room.departmentId, department);
   }
-  return { total, byDepartment: [...byDepartment.values()].sort((a, b) => a.departmentId - b.departmentId) };
+  return { total, byKind, byDepartment: [...byDepartment.values()].sort((a, b) => a.departmentId - b.departmentId) };
 }
 
 // ---------- Resumen del Historial_de_Ocupación (Req. 27.5) ----------
